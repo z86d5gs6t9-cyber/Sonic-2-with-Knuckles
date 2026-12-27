@@ -1,0 +1,35 @@
+name: Bygg Sonic 2 with Knuckles ROM
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch: # Gör att du även kan starta bygget manuellt på GitHub
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Hämta källkod
+        uses: actions/checkout@v4
+
+      - name: Installera Lua
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.3
+
+      - name: Ge körrättigheter till byggverktyg
+        run: |
+          chmod +x build.lua
+          find . -type f -name "*.sh" -exec chmod +x {} +
+
+      - name: Bygg ROM med build.lua
+        run: lua5.3 build.lua
+
+      - name: Ladda upp färdig ROM (s2built.bin)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonic-2-with-knuckles-rom
+          path: s2built.bin
