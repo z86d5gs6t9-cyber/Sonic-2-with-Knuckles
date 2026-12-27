@@ -15,20 +15,19 @@ jobs:
       - name: Hämta källkod
         uses: actions/checkout@v4
 
-      - name: Visa kodavsnitt
+      - name: Visa exakta rader i s2.asm
         shell: python
         run: |
           text = open('s2.asm', encoding='utf-8', errors='ignore').read()
-          for kw in ['LevelOrder:', 'Level:', 'emerald_hill_zone_act_1']:
+          for kw in ['\nLevelOrder:', '\nLevel:']:
               idx = text.find(kw)
-              print('=== ' + kw + ' ===')
+              print('=== ' + kw.strip() + ' ===')
               if idx != -1:
-                  print(text[max(0, idx-50):idx+500])
+                  print(text[idx:idx+900])
           consts = open('s2.constants.asm', encoding='utf-8', errors='ignore').read()
-          idx2 = consts.find('Player_mode')
-          print('=== Player_mode ===')
-          if idx2 != -1:
-              print(consts[max(0, idx2-50):idx2+300])
+          for line in consts.splitlines():
+              if 'knux' in line.lower() or 'knuckles' in line.lower() or 'player_mode' in line.lower():
+                  print(line)
 
       - name: Bygg ROM med build.bat
         run: ./build.bat
