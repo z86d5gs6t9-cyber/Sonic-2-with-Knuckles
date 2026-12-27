@@ -15,19 +15,100 @@ jobs:
       - name: Hämta källkod
         uses: actions/checkout@v4
 
-      - name: Visa exakta rader i s2.asm
+      - name: Patcha zonordning och karaktärer i s2.asm
         shell: python
         run: |
-          text = open('s2.asm', encoding='utf-8', errors='ignore').read()
-          for kw in ['\nLevelOrder:', '\nLevel:']:
-              idx = text.find(kw)
-              print('=== ' + kw.strip() + ' ===')
-              if idx != -1:
-                  print(text[idx:idx+900])
-          consts = open('s2.constants.asm', encoding='utf-8', errors='ignore').read()
-          for line in consts.splitlines():
-              if 'knux' in line.lower() or 'knuckles' in line.lower() or 'player_mode' in line.lower():
-                  print(line)
+          import re
+
+          with open('s2.asm', 'r', encoding='utf-8', errors='ignore') as f:
+              code = f.read()
+
+          # 1. Ändra startbana från Emerald Hill till Hill Top
+          code = code.replace(
+              'move.w\t#emerald_hill_zone_act_1,(Current_ZoneAndAct).w',
+              'move.w\t#hill_top_zone_act_1,(Current_ZoneAndAct).w'
+          )
+          code = code.replace(
+              'move.w  #emerald_hill_zone_act_1,(Current_ZoneAndAct).w',
+              'move.w  #hill_top_zone_act_1,(Current_ZoneAndAct).w'
+          )
+
+          # 2. Ersätt LevelOrder-tabellen
+          new_level_order = """LevelOrder: zoneOrderedTable 2,2 ; WrdArr_LevelOrder
+          	zoneTableEntry.w	emerald_hill_zone_act_2		; EHZ 1 -> EHZ 2
+          	zoneTableEntry.w	chemical_plant_zone_act_1	; EHZ 2 -> CPZ 1
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 2
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 3
+          	zoneTableEntry.w	wood_zone_act_2			; 4
+          	zoneTableEntry.w	metropolis_zone_act_1		; 5
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 6
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 7
+          	zoneTableEntry.w	metropolis_zone_act_2		; MTZ 1 -> MTZ 2
+          	zoneTableEntry.w	metropolis_zone_act_3		; MTZ 2 -> MTZ 3
+          	zoneTableEntry.w	$FFFF				; MTZ 3 -> Ending!
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 11
+          	zoneTableEntry.w	death_egg_zone_act_1		; 12
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 13
+          	zoneTableEntry.w	hill_top_zone_act_2		; HTZ 1 -> HTZ 2
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; HTZ 2 -> EHZ 1
+          	zoneTableEntry.w	hidden_palace_zone_act_2	; 16
+          	zoneTableEntry.w	oil_ocean_zone_act_1		; 17
+          	zoneTableEntry.w	oil_ocean_zone_act_2		; OOZ 1 -> OOZ 2
+          	zoneTableEntry.w	aquatic_ruin_zone_act_1		; OOZ 2 -> ARZ 1
+          	zoneTableEntry.w	mystic_cave_zone_act_2		; 20
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 21
+          	zoneTableEntry.w	casino_night_zone_act_2		; 22
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 23
+          	zoneTableEntry.w	chemical_plant_zone_act_2	; CPZ 1 -> CPZ 2
+          	zoneTableEntry.w	oil_ocean_zone_act_1		; CPZ 2 -> OOZ 1
+          	zoneTableEntry.w	death_egg_zone_act_2		; 26
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 27
+          	zoneTableEntry.w	aquatic_ruin_zone_act_2		; ARZ 1 -> ARZ 2
+          	zoneTableEntry.w	metropolis_zone_act_1		; ARZ 2 -> MTZ 1
+          	zoneTableEntry.w	sky_chase_zone_act_2		; 30
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 31
+          	zoneTableEntry.w	wing_fortress_zone_act_2	; 32
+          	zoneTableEntry.w	emerald_hill_zone_act_1		; 33
+          	zoneOrderedTableEnd"""
+
+          code, count = re.subn(
+              r'LevelOrder:.*?zoneOrderedTableEnd',
+              new_level_order,
+              code,
+              flags=re.DOTALL
+          )
+          print(f"LevelOrder uppdaterad: {count} träff(ar)")
+
+          # 3. Lägg in karaktärsbyte vid banladdning (precis före bsr.w ClearPLC)
+          char_patch = """\tmove.b\t(Current_Zone).w,d0
+          \tcmpi.b\t#hill_top_zone,d0
+          \tbeq.s\t.set_sonic
+          \tcmpi.b\t#emerald_hill_zone,d0
+          \tbne.s\t.chk_knux
+          .set_sonic:
+          \tmove.w\t#1,(Player_mode).w
+          .chk_knux:
+          \tcmpi.b\t#chemical_plant_zone,d0
+          \tbeq.s\t.set_knux
+          \tcmpi.b\t#oil_ocean_zone,d0
+          \tbne.s\t.chk_tails
+          .set_knux:
+          \tmove.w\t#3,(Player_mode).w
+          .chk_tails:
+          \tcmpi.b\t#aquatic_ruin_zone,d0
+          \tbeq.s\t.set_tails
+          \tcmpi.b\t#metropolis_zone,d0
+          \tbne.s\t.char_done
+          .set_tails:
+          \tmove.w\t#2,(Player_mode).w
+          .char_done:
+          \tbsr.w\tClearPLC"""
+
+          code, c_count = re.subn(r'\tbsr\.w\tClearPLC', char_patch, code, count=1)
+          print(f"Karaktärskod infogad: {c_count} träff(ar)")
+
+          with open('s2.asm', 'w', encoding='utf-8') as f:
+              f.write(code)
 
       - name: Bygg ROM med build.bat
         run: ./build.bat
