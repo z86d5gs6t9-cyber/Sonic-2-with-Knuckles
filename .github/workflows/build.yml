@@ -9,27 +9,17 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
 
     steps:
       - name: Hämta källkod
         uses: actions/checkout@v4
 
-      - name: Installera Lua
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lua5.3
-
-      - name: Ge körrättigheter till byggverktyg
-        run: |
-          chmod +x build.lua
-          chmod -R +x build_tools/
-
-      - name: Bygg ROM med build.lua
-        run: lua5.3 build.lua
+      - name: Bygg ROM med build.bat
+        run: ./build.bat
 
       - name: Ladda upp färdig ROM (s2built.bin)
         uses: actions/upload-artifact@v4
         with:
           name: sonic-2-with-knuckles-rom
-          path: s2built.bin
+          path: "*.bin"
